@@ -1,195 +1,24 @@
-import { SearchIcon, Brain, Activity, Trash2, Zap, Users } from "lucide-react";
+import { SearchIcon, Brain, Activity, Trash2, Zap, } from "lucide-react";
 import { useState, useMemo } from "react";
-import Badge from "../../../core/components/Badge";
-import toast from "react-hot-toast";
-import FileUploadButton, { type EmpleadoRow } from "../components/FileUploadButton";
+import Badge from "../components/Badge";
+import type { PredictionResult } from "../interfaces/PredictResult.type";
+import { ActionButton } from "../components/ActionButton";
+import { StatCard } from "../components/StatCard";
+import { EmptyState } from "../components/EmptyState";
+import { Divider } from "../components/Divider";
+import { FileUploadPanel } from "../components/FileUploadPanel";
+import { useModelStatus } from "../hooks/useModelStatus";
 
-interface PredictionResult {
-  id: string;
-  recomendacion: string;
-  probabilidad_abandono_pct: string;
-  riesgo: string;
-}
-
-interface ActionButtonProps {
-  onClick: () => void;
-  disabled?: boolean;
-  icon: React.ReactNode;
-  label: string;
-  variant: "default" | "success" | "danger" | "accent";
-}
-
-const variantStyles: Record<
-  string,
-  { bg: string; hoverBg: string; text: string; border: string }
-> = {
-  default: {
-    bg: "#ffffff",
-    hoverBg: "#f3f4f6",
-    text: "#374151",
-    border: "#e5e7eb",
-  },
-  success: {
-    bg: "#f0fdf4",
-    hoverBg: "#dcfce7",
-    text: "#166534",
-    border: "#bbf7d0",
-  },
-  danger: {
-    bg: "#fef2f2",
-    hoverBg: "#fee2e2",
-    text: "#b91c1c",
-    border: "#fecaca",
-  },
-  accent: {
-    bg: "#f5f3ff",
-    hoverBg: "#ede9fe",
-    text: "#5b21b6",
-    border: "#ddd6fe",
-  },
-};
-
-const ActionButton = ({
-  onClick,
-  disabled = false,
-  icon,
-  label,
-  variant,
-}: ActionButtonProps) => {
-  const s = variantStyles[variant];
-
-  return (
-    <button
-      id={`btn-${label.toLowerCase().replace(/\s+/g, "-")}`}
-      onClick={onClick}
-      disabled={disabled}
-      className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all duration-150 disabled:opacity-40 disabled:cursor-not-allowed"
-      style={{
-        background: s.bg,
-        color: s.text,
-        border: `1px solid ${s.border}`,
-      }}
-      onMouseEnter={(e) => {
-        if (!disabled) (e.currentTarget as HTMLButtonElement).style.background = s.hoverBg;
-      }}
-      onMouseLeave={(e) => {
-        (e.currentTarget as HTMLButtonElement).style.background = s.bg;
-      }}
-    >
-      <span className="w-4 h-4 shrink-0">{icon}</span>
-      {label}
-    </button>
-  );
-};
-
-// ─── Stat Card ─────────────────────────────────────────────────────────────
-const StatCard = ({
-  label,
-  value,
-  color,
-}: {
-  label: string;
-  value: string | number;
-  color: string;
-}) => (
-  <div className="card px-5 py-4 animate-fade-in">
-    <p className="text-xs text-gray-400 mb-1 font-medium">{label}</p>
-    <p className="text-2xl font-semibold" style={{ color }}>
-      {value}
-    </p>
-  </div>
-);
-
-// ─── Empty State ───────────────────────────────────────────────────────────
-const EmptyState = () => (
-  <div className="card flex flex-col items-center justify-center py-16 animate-fade-in">
-    <div
-      className="w-12 h-12 rounded-xl flex items-center justify-center mb-4"
-      style={{ background: "#f3f4f6" }}
-    >
-      <Users className="w-6 h-6 text-gray-400" strokeWidth={1.5} />
-    </div>
-    <p className="text-gray-500 text-sm font-medium mb-1">Sin resultados</p>
-    <p className="text-gray-400 text-sm text-center max-w-xs leading-relaxed">
-      Carga un archivo o usa los datos de muestra y presiona{" "}
-      <span className="text-violet-600 font-medium">Predecir</span>.
-    </p>
-  </div>
-);
-
-// ─── Divider ───────────────────────────────────────────────────────────────
-const Divider = () => (
-  <div className="border-t border-gray-100 my-8" />
-);
-
-// ─── Main Page ─────────────────────────────────────────────────────────────
 const HomePage = () => {
+  const { handleModelStatus, handleModelReset } = useModelStatus();
   const [data, setData] = useState<PredictionResult[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [uploadedEmployees, setUploadedEmployees] = useState<EmpleadoRow[] | null>(null);
   const [search, setSearch] = useState("");
 
-  // ── API handlers ────────────────────────────────────────────────────────
-  const handleTrain = async () => {
-    await toast.promise(
-      fetch("http://localhost:5000/api/train", { method: "POST" }),
-      {
-        loading: "Entrenando modelo...",
-        success: "Entrenamiento completado.",
-        error: "Error al entrenar el modelo.",
-      }
-    );
-  };
+  // Solo un panel abierto a la vez: "train" | "predict" | null
+  const [activePanel, setActivePanel] = useState<"train" | "predict" | null>(null);
 
-  const fetchStatus = async () => {
-    const response = await fetch("http://localhost:5000/api/model/status", {
-      method: "GET",
-    });
-    if (!response.ok) throw new Error("Error en el servidor");
-    return response.json();
-  };
-
-  const handleModelStatus = async () => {
-    await toast.promise(fetchStatus(), {
-      loading: "Consultando estado...",
-      success: (d) => (d.entrenado ? "Modelo listo" : "Sin entrenamiento"),
-      error: "Error al consultar el modelo.",
-    });
-  };
-
-  const handleModelReset = async () => {
-    await toast.promise(
-      fetch("http://localhost:5000/api/model/reset", { method: "DELETE" }),
-      {
-        loading: "Eliminando modelo...",
-        success: "Modelo eliminado.",
-        error: "Error al eliminar el modelo.",
-      }
-    );
-  };
-
-  const handlePredict = async () => {
-    setLoading(true);
-    try {
-      const empleadosPayload: EmpleadoRow[] = uploadedEmployees;
-
-      const response = await fetch("http://localhost:5000/api/predict", {
-        method: "POST",
-        body: JSON.stringify({ empleados: empleadosPayload }),
-        headers: { "Content-Type": "application/json" },
-      });
-
-      if (!response.ok) throw new Error("Fallo en la comunicación con la API");
-
-      const result = await response.json();
-      toast.success("Predicción completada.");
-      setData(result["resultados"] || []);
-    } catch (error) {
-      console.error("Error al consumir la API:", error);
-      toast.error("Error al procesar la predicción.");
-    } finally {
-      setLoading(false);
-    }
+  const togglePanel = (panel: "train" | "predict") => {
+    setActivePanel((prev) => (prev === panel ? null : panel));
   };
 
   // ── Derived stats ────────────────────────────────────────────────────────
@@ -230,63 +59,68 @@ const HomePage = () => {
       </header>
 
       {/* ── Model Controls ───────────────────────────────────────────────── */}
-      <div className="flex flex-row justify-between">
-        <section aria-label="Control del modelo" className="mb-8">
-          <p className="text-xs font-medium text-gray-400 uppercase tracking-widest mb-3">
-            Modelo
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <ActionButton
-              onClick={handleTrain}
-              icon={<Brain className="w-4 h-4" />}
-              label="Entrenar"
-              variant="success"
-            />
-            <ActionButton
-              onClick={handleModelStatus}
-              icon={<Activity className="w-4 h-4" />}
-              label="Estado"
-              variant="default"
-            />
-            <ActionButton
-              onClick={handleModelReset}
-              icon={<Trash2 className="w-4 h-4" />}
-              label="Resetear"
-              variant="danger"
-            />
-            <ActionButton
-              onClick={handlePredict}
-              disabled={loading}
-              icon={<Zap className="w-4 h-4" />}
-              label={loading ? "Calculando..." : "Predecir"}
-              variant="accent"
-            />
-          </div>
-        </section>
-
-
-        {/* ── File Upload ───────────────────────────────────────────────────── */}
-        <section aria-label="Carga de archivo" className="mb-8">
-          <div className="flex items-center justify-between mb-3">
-            <p className="text-xs font-medium text-gray-400 uppercase tracking-widest">
-              Empleados
-            </p>
-            {uploadedEmployees && (
-              <span className="text-xs text-green-600 font-medium">
-                {uploadedEmployees.length} cargados
-              </span>
-            )}
-          </div>
-          <FileUploadButton
-            onDataParsed={(empleados) => {
-              setUploadedEmployees(empleados);
-              toast.success(`${empleados.length} empleado${empleados.length !== 1 ? "s" : ""} cargados.`);
-            }}
-            disabled={loading}
+      <section aria-label="Control del modelo" className="mb-8">
+        <p className="text-xs font-medium text-gray-400 uppercase tracking-widest mb-3">
+          Modelo
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <ActionButton
+            onClick={() => togglePanel("train")}
+            icon={<Brain className="w-4 h-4" />}
+            label="Entrenar"
+            variant="success"
           />
-        </section>
+          <ActionButton
+            onClick={handleModelStatus}
+            icon={<Activity className="w-4 h-4" />}
+            label="Estado"
+            variant="default"
+          />
+          <ActionButton
+            onClick={handleModelReset}
+            icon={<Trash2 className="w-4 h-4" />}
+            label="Resetear"
+            variant="danger"
+          />
+          <ActionButton
+            onClick={() => togglePanel("predict")}
+            icon={<Zap className="w-4 h-4" />}
+            label="Predecir"
+            variant="accent"
+          />
+        </div>
+      </section>
 
-      </div>
+      {/* ── Training File Panel ──────────────────────────────────────────── */}
+      {activePanel === "train" && (
+        <FileUploadPanel
+          title="Archivo de entrenamiento"
+          endpoint="http://localhost:5000/api/train"
+          fieldName="file"
+          submitLabel="Entrenar con archivo"
+          submittingLabel="Entrenando..."
+          loadingToast="Entrenando modelo..."
+          successToast="Entrenamiento completado."
+          onClose={() => setActivePanel(null)}
+          onSuccess={() => { }}
+        />
+      )}
+
+      {/* ── Prediction File Panel ────────────────────────────────────────── */}
+      {activePanel === "predict" && (
+        <FileUploadPanel
+          title="Archivo para predicción"
+          endpoint="http://localhost:5000/api/predict"
+          fieldName="file"
+          submitLabel="Predecir con archivo"
+          submittingLabel="Calculando..."
+          loadingToast="Calculando predicciones..."
+          successToast="Predicción completada."
+          onClose={() => setActivePanel(null)}
+          onSuccess={(json) => setData(json?.resultados || [])}
+        />
+      )}
+
       <Divider />
 
       {/* ── Results ───────────────────────────────────────────────────────── */}
